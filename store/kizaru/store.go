@@ -62,8 +62,8 @@ func (c *StoreClient) GetUser(params *store.GetUserParams) (*store.User, error) 
 		Ctx: params.Ctx,
 	})
 	if err != nil {
-		// A user with no pass is answered with a null body, not an error, so a
-		// 404 here means the endpoint itself is wrong — not an unentitled user.
+		// An account with no pass still has an account/info response; a 404
+		// means the endpoint itself is wrong, not that the user lacks a pass.
 		return nil, err
 	}
 
@@ -71,7 +71,7 @@ func (c *StoreClient) GetUser(params *store.GetUserParams) (*store.User, error) 
 		SubscriptionStatus: subscriptionStatus(res.Data),
 	}
 	if res.Data != nil {
-		data.Id = res.Data.UserId
+		data.Id = res.Data.Id
 	}
 
 	c.getUserCache.Add(cacheKey, *data)

@@ -27,10 +27,12 @@ func testClient(t *testing.T, handler http.HandlerFunc) (*StoreClient, *httptest
 // and Kizaru answers 401.
 func TestClientSendsAPIKeyHeader(t *testing.T) {
 	var gotKey string
+	var gotPath string
 	c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotKey = r.Header.Get("X-API-Key")
+		gotPath = r.URL.Path
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":{"id":"u1","userId":"u1","plan":"pro","status":"active"}}`))
+		_, _ = w.Write([]byte(`{"data":{"id":"u1","planStatus":{"plan":"pro","status":"active"}}}`))
 	})
 
 	params := &store.GetUserParams{}
@@ -42,6 +44,12 @@ func TestClientSendsAPIKeyHeader(t *testing.T) {
 	}
 	if gotKey != "kz_secret_key" {
 		t.Errorf("X-API-Key = %q, want the caller's key", gotKey)
+	}
+	if gotPath != "/api/v1/account/info" {
+		t.Errorf("path = %q, want /api/v1/account/info", gotPath)
+	}
+	if user.Id != "u1" {
+		t.Errorf("user id = %q, want u1", user.Id)
 	}
 	if user.SubscriptionStatus != store.UserSubscriptionStatusPremium {
 		t.Errorf("subscription_status = %q, want premium", user.SubscriptionStatus)
@@ -55,7 +63,7 @@ func TestNoAPIKeyFallback(t *testing.T) {
 	c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotKey = r.Header.Get("X-API-Key")
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":{"id":"u1","userId":"u1","status":"active"}}`))
+		_, _ = w.Write([]byte(`{"data":{"id":"u1","planStatus":{"status":"active"}}}`))
 	})
 
 	if _, err := c.GetUser(&store.GetUserParams{}); err != nil {
@@ -68,12 +76,12 @@ func TestNoAPIKeyFallback(t *testing.T) {
 	}
 }
 
-// A user with no pass gets a null body, not an error. Reporting that as premium
-// would hand out paid bandwidth for free.
+// An account with no pass has a null planStatus. Reporting that as premium
+// would hand out paid bandwidth for free, and its account ID is still returned.
 func TestGetUserWithoutPassIsExpired(t *testing.T) {
 	c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":null}`))
+		_, _ = w.Write([]byte(`{"data":{"id":"u1","planStatus":null}}`))
 	})
 
 	user, err := c.GetUser(&store.GetUserParams{})
@@ -83,13 +91,16 @@ func TestGetUserWithoutPassIsExpired(t *testing.T) {
 	if user.SubscriptionStatus != store.UserSubscriptionStatusExpired {
 		t.Errorf("subscription_status = %q, want expired", user.SubscriptionStatus)
 	}
+	if user.Id != "u1" {
+		t.Errorf("user id = %q, want u1", user.Id)
+	}
 }
 
 // A lapsed pass must not be reported as premium.
 func TestGetUserLapsedPassIsExpired(t *testing.T) {
 	c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":{"id":"u1","userId":"u1","plan":"pro","status":"expired"}}`))
+		_, _ = w.Write([]byte(`{"data":{"id":"u1","planStatus":{"plan":"pro","status":"expired"}}}`))
 	})
 
 	user, err := c.GetUser(&store.GetUserParams{})

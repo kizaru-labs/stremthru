@@ -6,11 +6,14 @@ import (
 	"github.com/MunifTanjim/stremthru/store"
 )
 
-// GetUserData is Kizaru's access-pass payload. A null body means the user holds
-// no pass at all.
+// GetUserData is Kizaru's account/info payload. The account is always returned;
+// PlanStatus is null when it has no current pass.
 type GetUserData struct {
-	Id     string `json:"id"`
-	UserId string `json:"userId"`
+	Id         string         `json:"id"`
+	PlanStatus *GetPlanStatus `json:"planStatus"`
+}
+
+type GetPlanStatus struct {
 	Plan   string `json:"plan"`
 	Status string `json:"status"` // "active" | "expired"
 }
@@ -21,7 +24,7 @@ type GetUserParams struct {
 
 func (c APIClient) GetUser(params *GetUserParams) (APIResponse[*GetUserData], error) {
 	response := &Response[*GetUserData]{}
-	res, err := c.Request(http.MethodGet, "/api/v1/access", params, response)
+	res, err := c.Request(http.MethodGet, "/api/v1/account/info", params, response)
 	return newAPIResponse(res, response.Data), err
 }
 
@@ -30,8 +33,8 @@ func (c APIClient) GetUser(params *GetUserParams) (APIResponse[*GetUserData], er
 // Kizaru reports a binary live/lapsed window, so anything that is not "active"
 // maps to expired: answering premium without a live pass would hand out paid
 // bandwidth for free.
-func subscriptionStatus(pass *GetUserData) store.UserSubscriptionStatus {
-	if pass != nil && pass.Status == "active" {
+func subscriptionStatus(account *GetUserData) store.UserSubscriptionStatus {
+	if account != nil && account.PlanStatus != nil && account.PlanStatus.Status == "active" {
 		return store.UserSubscriptionStatusPremium
 	}
 	return store.UserSubscriptionStatusExpired
